@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Traffic analysis{% endblock %}
+{% block content %}
+<main class="shell traffic-layout">
+  <header class="traffic-heading">
+    <div>
+      <a class="back-link" href="{{ url_for('dashboard') }}">← Dashboard</a>
+      <h1>Traffic analysis</h1>
+    </div>
+    <p>Analyze a capture saved from your authorized lab.</p>
+  </header>
+
+  <section class="panel traffic-panel" aria-labelledby="upload-heading">
+    <h2 id="upload-heading">Open a capture</h2>
+    <form class="upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('traffic') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <label for="capture">Capture file</label>
+        <input type="file" name="capture" id="capture" accept=".pcap,.pcapng" aria-describedby="file-limit" required>
+        <p class="upload-note" id="file-limit">PCAP or PCAPNG · Up to 20 MiB</p>
+      </div>
+      <button class="button button-primary" type="submit">Analyze capture</button>
+    </form>
+    {% if error %}
+      <p class="form-error" role="alert">{{ error }}</p>
+    {% endif %}
+  </section>
+
+  {% if result %}
+  <p class="capture-name">Analyzed capture <strong>{{ capture_name }}</strong></p>
+  <dl class="traffic-stats" aria-label="Capture statistics">
+    <div><dt>Total packets</dt><dd>{{ result.total }}</dd></div>
+    {% for category, count in result.comparison.items() %}
+      <div><dt>{{ category }}</dt><dd>{{ count }}</dd></div>
+    {% endfor %}
+  </dl>
+
+  <div class="traffic-columns">
+    <section class="panel traffic-panel" aria-labelledby="protocol-heading">
+      <h2 id="protocol-heading">Protocol distribution</h2>
+      <ul class="protocol-list">
+        {% for protocol, count in result.protocols.items() %}
+          <li>
+            <div class="protocol-label"><span>{{ protocol }}</span><strong>{{ count }}</strong></div>
+            <meter class="protocol-meter {{ protocol|lower }}" min="0" max="{{ result.total or 1 }}"
+                   value="{{ count }}" aria-label="{{ protocol }} packet share">{{ count }}</meter>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="traffic-note">Each packet is counted once. TLS and SSH include handshake packets. Other includes packets outside the tracked protocols.</p>
+    </section>
+
+    <section class="panel traffic-panel" aria-labelledby="findings-heading">
+      <h2 id="findings-heading">Security findings</h2>
+      <ul class="finding-list">
+        {% if result.protocols.HTTP %}
+          <li><strong>Unencrypted HTTP</strong><p>Use HTTPS and validate the server certificate.</p></li>
+        {% endif %}
+        {% if result.protocols.FTP %}
+          <li><strong>Unencrypted FTP</strong><p>Use SFTP and verify the SSH host key.</p></li>
+        {% endif %}
+        {% if result.http_logins or result.ftp_auth %}
+          <li>
+            <strong>Potential credential exposure</strong>
+            {% if result.http_logins %}<p>{{ result.http_logins }} HTTP packet(s) matched a NetGuard login submission.</p>{% endif %}
+            {% if result.ftp_auth %}<p>{{ result.ftp_auth }} FTP packet(s) carried an authentication command.</p>{% endif %}
+          </li>
+        {% endif %}
+        {% if not result.comparison.Insecure %}
+          <li class="finding-neutral">
+            <strong>No Insecure HTTP or FTP Detected</strong>
+            <p>No HTTP or FTP packets were identified in this capture.</p>
+          </li>
+        {% elif not (result.http_logins or result.ftp_auth) %}
+          <li class="finding-neutral"><p>No recognized plaintext login indicators were identified.</p></li>
+        {% endif %}
+        {% if result.protocols.TLS %}
+          <li class="finding-positive">
+            <strong>TLS Communication Detected</strong>
+            <p>{{ result.protocols.TLS }} TLS {{ 'packet' if result.protocols.TLS == 1 else 'packets' }} observed. TLS protects application data through encryption.</p>
+          </li>
+        {% endif %}
+        {% if result.protocols.SSH %}
+          <li class="finding-positive">
+            <strong>SSH Communication Detected</strong>
+            <p>{{ result.protocols.SSH }} SSH {{ 'packet' if result.protocols.SSH == 1 else 'packets' }} observed. SSH protects authentication and communication through encryption.</p>
+          </li>
+        {% endif %}
+      </ul>
+      <p class="traffic-note">These findings describe the capture. They do not establish whether someone was sniffing the network. SFTP appears as SSH.</p>
+    </section>
+  </div>
+
+  <section class="panel traffic-panel" aria-labelledby="endpoint-heading">
+    <h2 id="endpoint-heading">IP endpoints</h2>
+    {% if result.endpoints %}
+      <p class="traffic-note">Showing {{ result.endpoints|length }} of {{ result.endpoint_count }} source and destination pairs, ordered by packet count.</p>
+      <div class="endpoint-scroll" tabindex="0" role="region" aria-label="IP endpoint table">
+        <table class="endpoint-table">
+          <thead><tr><th scope="col">Source IP</th><th scope="col">Destination IP</th><th scope="col">Packets</th></tr></thead>
+          <tbody>
+            {% for (source, destination), count in result.endpoints %}
+              <tr><td>{{ source }}</td><td>{{ destination }}</td><td>{{ count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="traffic-note">No source and destination IP pairs were identified.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}
