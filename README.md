@@ -332,7 +332,7 @@ All **21 automated tests passed** on Windows. The suite covers login, session pr
 - I used dummy accounts so that the experiments did not expose real login credentials.
 - I kept raw packet captures and private keys on my computer and outside the GitHub repository.
 - The dashboard reports potential credential exposure without displaying captured passwords or session tokens.
-- Any screenshots shared for the project should have passwords, cookies, and session tokens redacted.
+
 
 ## Conclusion
 
